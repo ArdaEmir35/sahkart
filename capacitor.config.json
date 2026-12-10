@@ -5,8 +5,7 @@
   "backgroundColor": "#12161f",
   "ios": {
     "contentInset": "never",
-    "backgroundColor": "#12161f",
-    "scheme": "Chromate"
+    "backgroundColor": "#12161f"
   },
   "android": {
     "backgroundColor": "#12161f"

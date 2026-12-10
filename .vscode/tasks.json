@@ -1,0 +1,58 @@
+{
+  // Şahkart / Chromate geliştirme görevleri: Terminal → Run Task… (ya da Cmd+Shift+P → "Tasks: Run Task")
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "📱 iPhone simülatöründe çalıştır",
+      "detail": "Web dosyalarını hazırlar, iOS projesine kopyalar, derleyip seçilen simülatörde açar",
+      "type": "shell",
+      "command": "npm run build && npx cap sync ios && open \"$(xcode-select -p)/../Applications/DeviceHub.app\" && npx cap run ios --target ${input:iosDevice}",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "🌐 Web: yerel sunucuyu başlat (localhost:8766)",
+      "detail": "Oyunu tarayıcıda http://localhost:8766 adresinden açar",
+      "type": "shell",
+      "command": "python3 -m http.server 8766",
+      "options": { "cwd": "${workspaceFolder}" },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "🐞 iPhone simülatöründe çalıştır (dokunma teşhisi ile)",
+      "detail": "Dokunma olaylarını ekranın üstüne yazan geliştirme sürümü",
+      "type": "shell",
+      "command": "node tools/build-www.mjs --debug && npx cap copy ios && open \"$(xcode-select -p)/../Applications/DeviceHub.app\" && npx cap run ios --target ${input:iosDevice}",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "label": "🍎 iOS projesini Xcode'da aç",
+      "type": "shell",
+      "command": "npm run build && npx cap sync ios && npx cap open ios",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "iosDevice",
+      "type": "pickString",
+      "description": "Hangi simülatörde açılsın?",
+      "default": "5244FF7B-F3F1-4AEA-84C7-125EFE3E3BEC",
+      "options": [
+        { "label": "iPhone 16 Pro (iOS 18.2)", "value": "5244FF7B-F3F1-4AEA-84C7-125EFE3E3BEC" },
+        { "label": "iPhone 16 Pro Max (iOS 18.2)", "value": "D2113C16-5DCE-4913-88EC-D0D2E0C8B63A" },
+        { "label": "iPhone 16 (iOS 18.2)", "value": "44A4834A-843F-443E-9794-76D49727BDF6" },
+        { "label": "iPhone SE 3. nesil (iOS 18.2) — küçük ekran testi", "value": "1F3B08E0-F9C4-476A-9E71-BA9C713B9656" },
+        { "label": "iPad mini (iOS 18.2)", "value": "A994BC5B-B597-495B-8AF1-A32359E59707" },
+        { "label": "iPhone 17 (iOS 27.0)", "value": "6E26AA65-5D00-4752-8529-BA1C5D884168" }
+      ]
+    }
+  ]
+}
