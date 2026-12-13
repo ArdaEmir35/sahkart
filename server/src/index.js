@@ -28,6 +28,12 @@ async function joinRoom(request, env) {
   return json({ id, side: 1, token }, 200, request);
 }
 
+async function quickMatch(request, env) {
+  const body = (await readJson(request)) || {};
+  const r = await env.LOBBY.get(env.LOBBY.idFromName('lobby')).quick({ tc: body.tc });
+  return json(r, r.error ? 503 : 200, request);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -41,6 +47,7 @@ export default {
     }
     if (request.method === 'POST' && p === '/api/room') return createRoom(request, env);
     if (request.method === 'POST' && p === '/api/join') return joinRoom(request, env);
+    if (request.method === 'POST' && p === '/api/quick') return quickMatch(request, env);
     return json({ error: 'notFound' }, 404, request);
   },
 };

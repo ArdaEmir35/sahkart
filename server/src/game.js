@@ -9,6 +9,8 @@ const TWO_DAYS = 2 * 864e5;
 const PHRASES = new Set(['hi', 'gl', 'nice', 'wow', 'oops', 'thanks', 'think', 'hurry', 'gg', 'rematch']);
 const EMOJIS = new Set(['👍', '😂', '😮', '😅', '🔥', '👏', '😎', '🤔', '😢', '❤️']);
 const CHAT_WINDOW = 10000, CHAT_MAX = 6;
+// Hızlı maçta bekleyen oyuncu "bekliyorsun" yanıtından sonra bağlanana kadar geçen süre için pay
+const STALE_GRACE_MS = 5000;
 
 export class GameRoom extends DurableObject {
   constructor(ctx, env) {
@@ -35,7 +37,7 @@ export class GameRoom extends DurableObject {
     const m = this.meta;
     if (!m || m.status === 'cancelled') return { error: 'noRoom' };
     if (m.tokens[1] || m.status !== 'waiting') return { error: 'roomFull' };
-    if (m.kind === 'quick' && !this.sockets(0).length) return { error: 'stale' };
+    if (m.kind === 'quick' && !this.sockets(0).length && Date.now() - m.updatedAt > STALE_GRACE_MS) return { error: 'stale' };
     m.tokens[1] = token1;
     m.status = 'playing';
     this.state = Core.newGame(m.tc);
@@ -44,8 +46,14 @@ export class GameRoom extends DurableObject {
   }
 
   async cancel() {
-    if (this.meta && this.meta.status === 'waiting') { this.meta.status = 'cancelled'; await this.commit(); }
+    if (this.meta && this.meta.status === 'waiting') await this.markCancelled();
     return { ok: true };
+  }
+
+  async markCancelled() {
+    this.meta.status = 'cancelled';
+    await this.commit();
+    if (this.meta.kind === 'quick') await this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).drop({ id: this.meta.id });
   }
 
   // ---------- WebSocket bağlantısı ----------
@@ -103,7 +111,7 @@ export class GameRoom extends DurableObject {
         return { p: this.payload(side) };
       }
       case 'cancel':
-        if (m.status === 'waiting') { m.status = 'cancelled'; await this.commit(); }
+        if (m.status === 'waiting') await this.markCancelled();
         return { p: this.payload(side) };
       case 'rematch': {
         if (!this.state || !this.state.over) return { error: 'notOver' };
