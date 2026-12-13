@@ -816,7 +816,8 @@ async function quickMatch() {
 
 async function cancelWaiting() {
   if (Online.session) Analytics.track(Online.session.id.length === 4 ? 'room_cancel' : 'quick_cancel', { wait_s: Math.round((Date.now() - waitStartAt) / 1000) });
-  if (Online.session) Online.call({ action: 'cancel' });
+  // İptal sunucuya ulaşsın diye bağlantı kapanmadan önce gönderilir (en fazla 3 sn beklenir)
+  if (Online.session) await Promise.race([Online.call({ action: 'cancel' }), sleep(3000)]);
   Online.leave();
   lobbyError('');
 }
@@ -828,6 +829,8 @@ async function resumeSession(saved) {
   $('#joining-msg').textContent = t('lobby.resuming');
   startSession({ ...saved, status: 'waiting' });
   const res = await Online.call({ action: 'state' });
+  // Biten oyun (ör. yokken süre doldu): sonucu göster; menüye dönünce oturum silinir (leaveOnline)
+  if (res.status === 'over' && res.view) return onServer(res);
   if (res.error || res.status === 'cancelled' || res.status === 'over') {
     Online.leave();
     return res.status === 'over' ? showMenu() : lobbyError(res.error === 'network' ? t('err.network') : res.error ? t('err.gone') : '');

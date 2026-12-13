@@ -79,3 +79,29 @@ test('hızlı maçta serbest yazı kapalı', async () => {
   assert.equal(r.code, 'chatTextOff');
   ca.close(); cb.close();
 });
+
+test('aynı anda gelen iki istek sırada kaybolmaz', async () => {
+  const [a, b] = await Promise.all([quick('0'), quick('0')]);
+  const sockets = [await openWs(srv.url, a.id, a.token), await openWs(srv.url, b.id, b.token)];
+  if (a.id !== b.id) {
+    const c = await quick('0');
+    const d = await quick('0');
+    assert.deepEqual([c.id, d.id].sort(), [a.id, b.id].sort()); // ikisi de sıradaydı
+  }
+  sockets.forEach(s => s.close());
+});
+
+test('atlanan oyuncu geri bağlanınca yeniden sıraya girer', async () => {
+  const e = await quick('900+10');
+  await sleep(5500); // E bağlanmadı: bayat sayılır
+  const f = await quick('900+10');
+  assert.notEqual(f.id, e.id);
+  const fc = await openWs(srv.url, f.id, f.token);
+  const ec = await openWs(srv.url, e.id, e.token); // E geri geldi
+  await ec.next('state');
+  const g = await quick('900+10');
+  assert.equal(g.id, f.id);
+  const h = await quick('900+10');
+  assert.equal(h.id, e.id);
+  fc.close(); ec.close();
+});

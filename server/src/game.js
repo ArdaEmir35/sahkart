@@ -74,6 +74,10 @@ export class GameRoom extends DurableObject {
     server.serializeAttachment({ side, app: url.searchParams.get('app') === '1' });
     this.sendTo(server, { t: 'state', p: this.payload(side) });  // bağlanınca hemen güncel durum
     this.broadcastPresence();
+    // Hızlı maçta bekleyen oyuncu (yeniden) bağlandı: bayat diye sıradan atılmışsa geri girsin
+    if (m.kind === 'quick' && m.status === 'waiting' && side === 0) {
+      await this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).enqueue({ id: m.id, tc: m.tc });
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 

@@ -119,12 +119,15 @@ const Rules = (() => {
     const perColor = { p: 3, n: 2, b: 2, r: 2, q: 1, k: 1 };
     for (let color = 0; color < 4; color++) {
       for (const [piece, n] of Object.entries(perColor))
-        for (let i = 0; i < n; i++) d.push({ id: nextId++, kind: 'piece', color, piece });
-      d.push({ id: nextId++, kind: 'skip', color });
-      d.push({ id: nextId++, kind: 'draw2', color });
+        for (let i = 0; i < n; i++) d.push({ kind: 'piece', color, piece });
+      d.push({ kind: 'skip', color });
+      d.push({ kind: 'draw2', color });
     }
-    for (let i = 0; i < 4; i++) d.push({ id: nextId++, kind: 'wild', color: null });
-    return shuffle(d);
+    for (let i = 0; i < 4; i++) d.push({ kind: 'wild', color: null });
+    // Numaralar karıştırmadan SONRA verilir: rakip kartın numarasından ne olduğu anlaşılamaz
+    shuffle(d);
+    for (const c of d) c.id = nextId++;
+    return d;
   }
 
   function shuffle(a) {
