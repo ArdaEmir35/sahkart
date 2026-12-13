@@ -1,6 +1,6 @@
 // Sunucu testleri için ortak düzenek: yerel `wrangler dev` başlatır (ya da SERVER_URL'i kullanır),
 // HTTP ve WebSocket yardımcıları sağlar.
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -12,7 +12,9 @@ export const ORIGIN = 'http://localhost:8766';
 export async function startServer() {
   if (process.env.SERVER_URL) return { url: process.env.SERVER_URL.replace(/\/$/, ''), stop: async () => {}, remote: true };
   const url = `http://127.0.0.1:${PORT}`;
-  const child = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(PORT), '--ip', '127.0.0.1',
+  // Yerel veritabanı şeması (tekrar çalıştırmak güvenli)
+  execFileSync('npx', ['wrangler', 'd1', 'execute', 'sahkart', '--local', '--file', 'schema.sql'], { cwd: path.join(ROOT, 'server'), stdio: 'ignore' });
+  const child = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(PORT), '--ip', '127.0.0.1', '--test-scheduled',
     '--var', 'TEST_HOOKS:1', '--var', 'CLEANUP_MS:8000', '--show-interactive-dev-session=false'],
   { cwd: path.join(ROOT, 'server'), stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
   let log = '';
@@ -31,10 +33,17 @@ export async function startServer() {
   };
 }
 
-export async function http(url, p, body, { method, origin = ORIGIN, headers = {} } = {}) {
+// Yerel D1 sorgusu (testlerde veriyi kontrol etmek için)
+export function d1(sql) {
+  const out = execFileSync('npx', ['wrangler', 'd1', 'execute', 'sahkart', '--local', '--json', '--command', sql], { cwd: path.join(ROOT, 'server'), encoding: 'utf8' });
+  return JSON.parse(out)[0].results;
+}
+
+// testKey: test modunda hız sınırı anahtarı (varsayılan: her istek ayrı, sınıra takılmaz)
+export async function http(url, p, body, { method, origin = ORIGIN, headers = {}, testKey } = {}) {
   const r = await fetch(url + p, {
     method: method || (body === undefined ? 'GET' : 'POST'),
-    headers: { 'Content-Type': 'application/json', Origin: origin, ...headers },
+    headers: { 'Content-Type': 'application/json', Origin: origin, 'X-Test-Key': testKey || crypto.randomUUID(), ...headers },
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
   });
   const text = await r.text();

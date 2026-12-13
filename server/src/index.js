@@ -1,6 +1,8 @@
 // Şahkart / Chromate online sunucusu (Cloudflare Worker)
 import { corsHeaders, json, readJson } from './http.js';
 import { newToken, newRoomCode, isRoomId, isQuickId, normTC } from './ids.js';
+import { insertEvents, insertFeedback, retention } from './data.js';
+import { allow } from './limits.js';
 export { GameRoom } from './game.js';
 export { Lobby } from './lobby.js';
 
@@ -34,11 +36,28 @@ async function quickMatch(request, env) {
   return json(r, r.error ? 503 : 200, request);
 }
 
+const LIMITED = { '/api/room': 'RL_LOBBY', '/api/join': 'RL_LOBBY', '/api/quick': 'RL_LOBBY', '/api/events': 'RL_EVENTS', '/api/feedback': 'RL_FEEDBACK' };
+
+async function events(request, env) {
+  const ok = await insertEvents(env, await readJson(request));
+  return ok ? new Response(null, { status: 204, headers: corsHeaders(request) }) : json({ error: 'badRequest' }, 400, request);
+}
+
+async function feedback(request, env) {
+  const ok = await insertFeedback(env, await readJson(request));
+  return ok ? new Response(null, { status: 204, headers: corsHeaders(request) }) : json({ error: 'badRequest' }, 400, request);
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(retention(env));
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     const p = url.pathname;
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request) });
+    if (request.method === 'POST' && LIMITED[p] && !(await allow(env, request, LIMITED[p]))) return json({ error: 'rateLimited' }, 429, request);
     if (p === '/api/health') return json({ ok: true }, 200, request);
     if (p === '/ws') {
       const id = url.searchParams.get('id') || '';
@@ -48,6 +67,8 @@ export default {
     if (request.method === 'POST' && p === '/api/room') return createRoom(request, env);
     if (request.method === 'POST' && p === '/api/join') return joinRoom(request, env);
     if (request.method === 'POST' && p === '/api/quick') return quickMatch(request, env);
+    if (request.method === 'POST' && p === '/api/events') return events(request, env);
+    if (request.method === 'POST' && p === '/api/feedback') return feedback(request, env);
     return json({ error: 'notFound' }, 404, request);
   },
 };
