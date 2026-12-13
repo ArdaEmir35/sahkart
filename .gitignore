@@ -4,3 +4,5 @@ node_modules/
 www/
 ios/build/
 ios/App/App/public/
+server/.wrangler/
+server/src/shared/

@@ -6,7 +6,10 @@
   "scripts": {
     "build": "node tools/build-www.mjs",
     "ios": "node tools/build-www.mjs && npx cap sync ios",
-    "android": "node tools/build-www.mjs && npx cap sync android"
+    "android": "node tools/build-www.mjs && npx cap sync android",
+    "server:dev": "sh server/sync-shared.sh && cd server && npx wrangler dev --port 8799",
+    "server:deploy": "sh server/sync-shared.sh && cd server && npx wrangler deploy",
+    "test:server": "sh server/sync-shared.sh && node --test --test-concurrency=1 tests/server/"
   },
   "dependencies": {
     "@capacitor/core": "^8.6.0",
@@ -16,6 +19,7 @@
     "@supabase/supabase-js": "^2.119.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.6.0"
+    "@capacitor/cli": "^8.6.0",
+    "wrangler": "^4.173.1"
   }
 }
