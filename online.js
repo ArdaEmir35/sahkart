@@ -3,7 +3,7 @@
 // tek bir kalıcı WebSocket bağlantısıyla. Bağlantı koparsa kendiliğinden yeniden bağlanır.
 const Online = (() => {
   // Sunucu adresi config.json'dan okunur; böylece sunucu değişse de uygulama güncellemesi gerekmez
-  const DEFAULT_URL = 'http://localhost:8799';
+  const DEFAULT_URL = 'https://sahkart-server.sahkart.workers.dev';
   const APP_CONFIG_URL = 'https://ardaemir35.github.io/sahkart/config.json';
   const STORE = 'sahkart-session', K_SERVER = 'sahkart-server';
   const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());

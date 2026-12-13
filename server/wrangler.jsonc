@@ -13,7 +13,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom", "Lobby"] }],
   "d1_databases": [
     // database_id yayından önce `wrangler d1 create sahkart` çıktısıyla doldurulur
-    { "binding": "DB", "database_name": "sahkart", "database_id": "00000000-0000-0000-0000-000000000000" }
+    { "binding": "DB", "database_name": "sahkart", "database_id": "ec798e01-e5ea-49b7-8c39-cc46bbb40361" }
   ],
   "triggers": { "crons": ["17 3 * * *"] },
   "ratelimits": [
