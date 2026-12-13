@@ -1,10 +1,9 @@
 // Anonim kullanım istatistikleri ve geri bildirim.
 // - Sadece oyuncu izin verirse olay gönderilir (GDPR/KVKK). İzin her an geri alınabilir.
 // - Kimlik: cihazda rastgele üretilen bir kod. İsim, e-posta, konum vb. toplanmaz.
-// - Veriler kendi Supabase veritabanımıza gider; üçüncü taraf takipçi yok.
+// - Veriler kendi sunucumuza (Cloudflare) gider; üçüncü taraf takipçi yok.
 const Analytics = (() => {
-  const API = 'https://lbfgttaeuqpvtebqrirh.supabase.co/rest/v1/';
-  const KEY = 'sb_publishable_heiyWFAyDadOL7tBupldVQ_N9VXNJxK'; // herkese açık anahtar (sadece ekleme yetkisi)
+  const MAX_BATCH = 50; // sunucu bir istekte en fazla 50 olay kabul eder
   const APP_VER = '2026.11.06';
   const K_CONSENT = 'sahkart-consent', K_ANON = 'sahkart-anon', K_FIRST = 'sahkart-first';
 
@@ -20,19 +19,20 @@ const Analytics = (() => {
     return matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'pwa' : 'web';
   };
 
-  function post(table, rows, keepalive = false) {
-    return fetch(API + table, {
+  // Sunucu adresi online.js'in okuduğu config.json'dan gelir
+  async function post(path, body, keepalive = false) {
+    if (typeof Online === 'undefined') return false;
+    await Online.ready;
+    return fetch(Online.serverUrl() + path, {
       method: 'POST', keepalive,
-      headers: { apikey: KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify(rows),
-    }).catch(() => {});
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(r => r.ok).catch(() => false);
   }
 
   function flush(keepalive = false) {
     clearTimeout(timer); timer = null;
-    if (!queue.length) return;
-    const rows = queue; queue = [];
-    post('events', rows, keepalive);
+    while (queue.length) post('/api/events', queue.splice(0, MAX_BATCH), keepalive);
   }
 
   function track(event, props = {}) {
@@ -68,15 +68,11 @@ const Analytics = (() => {
 
   // Geri bildirim izinden bağımsızdır: oyuncu kendisi yazıp gönderir
   function feedback(message, contact, context = {}) {
-    return fetch(API + 'feedback', {
-      method: 'POST',
-      headers: { apikey: KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({
-        anon_id: consent() === 'yes' ? anon : null, message: message.slice(0, 2000),
-        contact: contact ? contact.slice(0, 200) : null, lang: typeof I18N !== 'undefined' ? I18N.lang : null,
-        context: { ...context, app_ver: APP_VER, platform: platform(), w: innerWidth },
-      }),
-    }).then(r => r.ok).catch(() => false);
+    return post('/api/feedback', {
+      anon_id: consent() === 'yes' ? anon : null, message: message.slice(0, 2000),
+      contact: contact ? contact.slice(0, 200) : null, lang: typeof I18N !== 'undefined' ? I18N.lang : null,
+      context: { ...context, app_ver: APP_VER, platform: platform(), w: innerWidth },
+    });
   }
 
   if (consent() === 'yes') appOpen();
