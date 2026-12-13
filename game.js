@@ -8,6 +8,7 @@ let S = null;          // oyun durumu (online'da sunucudan gelen kopya)
 let ui = { card: null, from: null };
 let botDelay = 800, botBusy = false, modalOpen = false, pending = false, rematchAsked = false;
 let lastV = -1, oppOnline = true, claimAt = 0, presenceTimer = null;
+let textChatAllowed = false; // sunucu söyler: odada ve kimse uygulamadan bağlı değilse açık
 let serverMeta = { status: '', rematch: [false, false] };
 let recvAt = 0;        // online: son durumun geldiği an (saat hesabı için)
 
@@ -750,11 +751,13 @@ function startSession(res) {
   lastV = -1;
   resetChat();
   oppOnline = true;
+  textChatAllowed = false;
   serverMeta = { status: res.status, rematch: res.rematch || [false, false] };
-  Online.listen({ id: res.id, token: res.token, chan: res.chan, side: res.side }, {
+  Online.listen({ id: res.id, token: res.token, side: res.side }, {
     onState: onServer,
     onChat,
-    onPresence: on => {
+    onPresence: (on, info) => {
+      if (info && textChatAllowed !== info.textChat) { textChatAllowed = info.textChat; renderChat(); }
       // Kısa kopmaları (sayfa yükleniyor, ağ değişiyor) uyarı olarak gösterme
       clearTimeout(presenceTimer);
       if (on) { oppOnline = true; return updateNetStatus(); }
@@ -1040,8 +1043,10 @@ function renderChat() {
   $('#chat-badge').textContent = chatUnread;
   $('#chat-badge').classList.toggle('hidden', !chatUnread);
   $('#chat-mute').textContent = t(chatMuted ? 'chat.unmute' : 'chat.mute');
-  $('#chat-form').classList.toggle('hidden', !isRoom());
-  $('#chat-note').classList.toggle('hidden', isRoom());
+  const textOn = isRoom() && !NATIVE && textChatAllowed;
+  $('#chat-form').classList.toggle('hidden', !textOn);
+  $('#chat-note').classList.toggle('hidden', textOn);
+  $('#chat-note').textContent = t(isRoom() ? 'chat.textOff' : 'chat.textNote');
   const hist = $('#chat-hist');
   hist.innerHTML = chatLog.length ? '' : '<p class="chat-empty">' + esc(t('chat.empty')) + '</p>';
   chatLog.forEach(m => {
