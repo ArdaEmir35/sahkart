@@ -4,12 +4,18 @@ import { DurableObject } from 'cloudflare:workers';
 import Core from './shared/core.js';
 
 const MAX_WS_MESSAGE = 4096;
+const TWO_DAYS = 2 * 864e5;
+// Sohbet: hazır mesajlar ve emojiler her oyunda; serbest yazı sadece odada ve kimse uygulamadan değilse
+const PHRASES = new Set(['hi', 'gl', 'nice', 'wow', 'oops', 'thanks', 'think', 'hurry', 'gg', 'rematch']);
+const EMOJIS = new Set(['👍', '😂', '😮', '😅', '🔥', '👏', '😎', '🤔', '😢', '❤️']);
+const CHAT_WINDOW = 10000, CHAT_MAX = 6;
 
 export class GameRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.meta = null;   // { id, kind, tc, tokens:[t0,t1], status, rematch:[b,b], version, updatedAt }
     this.state = null;  // Core oyun durumu
+    this.chatTimes = [[], []];
     ctx.blockConcurrencyWhile(async () => {
       this.meta = (await ctx.storage.get('meta')) || null;
       this.state = (await ctx.storage.get('state')) || null;
@@ -86,6 +92,16 @@ export class GameRoom extends DurableObject {
     switch (msg.a) {
       case 'sync':
         return { p: this.payload(side) };
+      case 'chat':
+        return this.chat(side, msg);
+      case '_testSetClock': {
+        // Sadece testlerde (TEST_HOOKS=1): sıradaki oyuncunun kalan süresini ayarla
+        if (this.env.TEST_HOOKS !== '1' || !this.state || !this.state.clock) return { error: 'unknown' };
+        this.state.clock.left = msg.left;
+        this.state.clock.since = Date.now();
+        await this.commit();
+        return { p: this.payload(side) };
+      }
       case 'cancel':
         if (m.status === 'waiting') { m.status = 'cancelled'; await this.commit(); }
         return { p: this.payload(side) };
@@ -112,6 +128,60 @@ export class GameRoom extends DurableObject {
     return { error: 'unknown' };
   }
 
+  // ---------- sohbet ----------
+  chat(side, msg) {
+    if (!this.state) return { error: 'notStarted' };
+    let value = msg.value;
+    if (msg.kind === 'phrase' && PHRASES.has(value)) { /* geçerli */ }
+    else if (msg.kind === 'emoji' && EMOJIS.has(value)) { /* geçerli */ }
+    else if (msg.kind === 'text' && typeof value === 'string' && value.trim()) {
+      if (!this.presence().textChat) return { error: 'chatTextOff' };
+      value = value.trim().slice(0, 200);
+    } else return { error: 'badChat' };
+    const now = Date.now();
+    const times = (this.chatTimes[side] = this.chatTimes[side].filter(x => now - x < CHAT_WINDOW));
+    if (times.length >= CHAT_MAX) return { error: 'chatTooFast' };
+    times.push(now);
+    const out = { id: crypto.randomUUID().slice(0, 8), from: side, kind: msg.kind, value, at: now };
+    for (const s of [0, 1]) for (const ws of this.sockets(s)) this.sendTo(ws, { t: 'chat', msg: out });
+    return { p: { ok: true, msg: out } };
+  }
+
+  // ---------- zamanlayıcı: süre bitişi ve temizlik ----------
+  cleanupMs() { return Number(this.env.CLEANUP_MS) || TWO_DAYS; }
+
+  clockDeadline() {
+    const S = this.state, k = S && S.clock;
+    if (!k || S.over || k.since == null) return null;
+    return k.since + k.left[k.running];
+  }
+
+  async scheduleAlarm() {
+    if (!this.meta) return;
+    const cleanupAt = this.meta.updatedAt + this.cleanupMs();
+    const clockAt = this.clockDeadline();
+    await this.ctx.storage.setAlarm(clockAt ? Math.min(clockAt, cleanupAt) : cleanupAt);
+  }
+
+  async alarm() {
+    if (!this.meta) return;
+    // Süre bittiyse oyunu sunucuda bitir (oyuncular bağlı olmasa da)
+    if (this.state && Core.checkTimeout(this.state)) {
+      this.meta.status = 'over';
+      await this.commit();
+      return;
+    }
+    if (Date.now() >= this.meta.updatedAt + this.cleanupMs()) {
+      for (const s of [0, 1]) for (const ws of this.sockets(s)) { try { ws.close(4001, 'expired'); } catch (_) { /* kapalı */ } }
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+      this.meta = null;
+      this.state = null;
+      return;
+    }
+    await this.scheduleAlarm();
+  }
+
   // ---------- yardımcılar ----------
   payload(side) {
     const m = this.meta;
@@ -134,6 +204,7 @@ export class GameRoom extends DurableObject {
 
   async save() {
     await this.ctx.storage.put({ meta: this.meta, state: this.state });
+    await this.scheduleAlarm();
   }
 
   presence(exclude) {
