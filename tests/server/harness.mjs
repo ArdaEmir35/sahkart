@@ -48,8 +48,8 @@ export function openWs(url, id, token, { app = false } = {}) {
   const wsUrl = url.replace(/^http/, 'ws') + `/ws?id=${encodeURIComponent(id)}&token=${encodeURIComponent(token)}${app ? '&app=1' : ''}`;
   const ws = new WebSocket(wsUrl);
   const messages = [];
+  const used = new Set();   // tüketilmiş mesajların sırası
   const waiters = [];
-  let cursor = 0;
   ws.addEventListener('message', e => {
     messages.push(JSON.parse(e.data));
     flush();
@@ -57,17 +57,22 @@ export function openWs(url, id, token, { app = false } = {}) {
   function flush() {
     for (let i = 0; i < waiters.length; i++) {
       const w = waiters[i];
-      const idx = messages.findIndex((m, k) => k >= w.from && w.match(m));
-      if (idx >= 0) { waiters.splice(i--, 1); w.resolve(messages[idx]); w.done(idx); }
+      const idx = messages.findIndex((m, k) => !used.has(k) && w.match(m));
+      if (idx >= 0) { waiters.splice(i--, 1); used.add(idx); w.resolve(messages[idx]); }
     }
   }
   const client = {
     ws, messages,
-    // sıradaki (henüz okunmamış) t tipindeki mesaj
+    // henüz okunmamış ilk eşleşen mesaj; t: tip ya da tip dizisi
     next(t, timeout = 8000, pred = () => true) {
+      const types = Array.isArray(t) ? t : [t];
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`'${t}' mesajı gelmedi; gelenler: ` + JSON.stringify(messages.slice(cursor)).slice(0, 600))), timeout);
-        waiters.push({ from: cursor, match: m => m.t === t && pred(m), resolve: m => { clearTimeout(timer); resolve(m); }, done: idx => { cursor = idx + 1; } });
+        const w = { match: m => types.includes(m.t) && pred(m), resolve: m => { clearTimeout(timer); resolve(m); } };
+        const timer = setTimeout(() => {
+          waiters.splice(waiters.indexOf(w), 1);
+          reject(new Error(`'${types}' mesajı gelmedi; okunmamışlar: ` + JSON.stringify(messages.filter((m, k) => !used.has(k))).slice(0, 600)));
+        }, timeout);
+        waiters.push(w);
         flush();
       });
     },
