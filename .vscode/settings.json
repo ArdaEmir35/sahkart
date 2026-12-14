@@ -1,5 +1,5 @@
 {
   // Otomatik üretilen klasörleri arama ve dosya listesinde gizle
   "files.exclude": { "www": true, "node_modules": true, "ios/build": true, "ios/App/App/public": true },
-  "search.exclude": { "www": true, "node_modules": true, "ios/build": true, "ios/App/App/public": true, "supabase/functions/game/rules.js": true, "supabase/functions/game/core.js": true }
+  "search.exclude": { "www": true, "node_modules": true, "ios/build": true, "ios/App/App/public": true, "server/src/shared": true, "server/.wrangler": true }
 }

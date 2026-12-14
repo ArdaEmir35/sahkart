@@ -8,6 +8,7 @@ let S = null;          // oyun durumu (online'da sunucudan gelen kopya)
 let ui = { card: null, from: null };
 let botDelay = 800, botBusy = false, modalOpen = false, pending = false, rematchAsked = false;
 let lastV = -1, oppOnline = true, claimAt = 0, presenceTimer = null;
+let textChatAllowed = false; // sunucu söyler: odada ve kimse uygulamadan bağlı değilse açık
 let serverMeta = { status: '', rematch: [false, false] };
 let recvAt = 0;        // online: son durumun geldiği an (saat hesabı için)
 
@@ -750,11 +751,13 @@ function startSession(res) {
   lastV = -1;
   resetChat();
   oppOnline = true;
+  textChatAllowed = false;
   serverMeta = { status: res.status, rematch: res.rematch || [false, false] };
-  Online.listen({ id: res.id, token: res.token, chan: res.chan, side: res.side }, {
+  Online.listen({ id: res.id, token: res.token, side: res.side }, {
     onState: onServer,
     onChat,
-    onPresence: on => {
+    onPresence: (on, info) => {
+      if (info && textChatAllowed !== info.textChat) { textChatAllowed = info.textChat; renderChat(); }
       // Kısa kopmaları (sayfa yükleniyor, ağ değişiyor) uyarı olarak gösterme
       clearTimeout(presenceTimer);
       if (on) { oppOnline = true; return updateNetStatus(); }
@@ -813,7 +816,8 @@ async function quickMatch() {
 
 async function cancelWaiting() {
   if (Online.session) Analytics.track(Online.session.id.length === 4 ? 'room_cancel' : 'quick_cancel', { wait_s: Math.round((Date.now() - waitStartAt) / 1000) });
-  if (Online.session) Online.call({ action: 'cancel' });
+  // İptal sunucuya ulaşsın diye bağlantı kapanmadan önce gönderilir (en fazla 3 sn beklenir)
+  if (Online.session) await Promise.race([Online.call({ action: 'cancel' }), sleep(3000)]);
   Online.leave();
   lobbyError('');
 }
@@ -825,6 +829,8 @@ async function resumeSession(saved) {
   $('#joining-msg').textContent = t('lobby.resuming');
   startSession({ ...saved, status: 'waiting' });
   const res = await Online.call({ action: 'state' });
+  // Biten oyun (ör. yokken süre doldu): sonucu göster; menüye dönünce oturum silinir (leaveOnline)
+  if (res.status === 'over' && res.view) return onServer(res);
   if (res.error || res.status === 'cancelled' || res.status === 'over') {
     Online.leave();
     return res.status === 'over' ? showMenu() : lobbyError(res.error === 'network' ? t('err.network') : res.error ? t('err.gone') : '');
@@ -1040,8 +1046,10 @@ function renderChat() {
   $('#chat-badge').textContent = chatUnread;
   $('#chat-badge').classList.toggle('hidden', !chatUnread);
   $('#chat-mute').textContent = t(chatMuted ? 'chat.unmute' : 'chat.mute');
-  $('#chat-form').classList.toggle('hidden', !isRoom());
-  $('#chat-note').classList.toggle('hidden', isRoom());
+  const textOn = isRoom() && !NATIVE && textChatAllowed;
+  $('#chat-form').classList.toggle('hidden', !textOn);
+  $('#chat-note').classList.toggle('hidden', textOn);
+  $('#chat-note').textContent = t(isRoom() ? 'chat.textOff' : 'chat.textNote');
   const hist = $('#chat-hist');
   hist.innerHTML = chatLog.length ? '' : '<p class="chat-empty">' + esc(t('chat.empty')) + '</p>';
   chatLog.forEach(m => {
